@@ -1,3 +1,4 @@
+import { useRef, useEffect, useState } from 'react'
 import {
   format, parseISO, isToday, differenceInMinutes
 } from 'date-fns'
@@ -9,6 +10,20 @@ const HOUR_HEIGHT = 64
 
 export function DayView() {
   const { currentDate, events, setSelectedEventId, setAddModalDate, setShowAddModal } = useCalendar()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [now, setNow] = useState(new Date())
+
+  useEffect(() => {
+    if (!scrollRef.current) return
+    const top = (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_HEIGHT
+    scrollRef.current.scrollTop = Math.max(0, top - 120)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
 
   const dayEvents = events
     .filter(e => !e.all_day && format(parseISO(e.start_at), 'yyyy-MM-dd') === format(currentDate, 'yyyy-MM-dd'))
@@ -62,7 +77,7 @@ export function DayView() {
       )}
 
       {/* Time grid */}
-      <div className="flex-1 overflow-y-auto overflow-scroll-touch">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-scroll-touch">
         <div className="flex" style={{ height: HOUR_HEIGHT * 24 }}>
           {/* Hour labels */}
           <div className="w-14 flex-shrink-0">
@@ -90,6 +105,19 @@ export function DayView() {
                 }}
               />
             ))}
+
+            {/* Current time indicator */}
+            {isToday(currentDate) && (
+              <div
+                className="absolute left-0 right-0 z-10 pointer-events-none"
+                style={{ top: (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_HEIGHT }}
+              >
+                <div className="relative flex items-center">
+                  <div className="w-2.5 h-2.5 bg-red-500 rounded-full flex-shrink-0 -ml-1" />
+                  <div className="flex-1 h-px bg-red-500" />
+                </div>
+              </div>
+            )}
 
             {dayEvents.map(ev => (
               <button

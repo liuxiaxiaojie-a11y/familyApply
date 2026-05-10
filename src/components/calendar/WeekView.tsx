@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import {
   startOfWeek, endOfWeek, eachDayOfInterval,
   format, parseISO, isSameDay, isToday,
@@ -13,6 +13,19 @@ const HOUR_HEIGHT = 60 // px per hour
 export function WeekView() {
   const { currentDate, events, setSelectedEventId, setAddModalDate, setShowAddModal } = useCalendar()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [now, setNow] = useState(new Date())
+
+  useEffect(() => {
+    if (!scrollRef.current) return
+    const top = (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_HEIGHT
+    scrollRef.current.scrollTop = Math.max(0, top - 100)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
 
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 })
   const weekEnd   = endOfWeek(currentDate,   { weekStartsOn: 0 })
@@ -108,6 +121,19 @@ export function WeekView() {
                 onClick={() => handleSlotClick(day, h)}
               />
             ))}
+
+            {/* Current time indicator */}
+            {isToday(day) && (
+              <div
+                className="absolute left-0 right-0 z-10 pointer-events-none"
+                style={{ top: (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_HEIGHT }}
+              >
+                <div className="relative flex items-center">
+                  <div className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0 -ml-1" />
+                  <div className="flex-1 h-px bg-red-500" />
+                </div>
+              </div>
+            )}
 
             {/* Events */}
             {getEventsForDay(day).map(ev => (
