@@ -111,6 +111,22 @@
   font-size: 11px;
 }
 
+.wdp-example-en {
+  display: block;
+  color: #4a5568;
+  font-size: 12.5px;
+  font-style: italic;
+  margin-top: 3px;
+}
+
+.wdp-example-ja {
+  display: block;
+  color: #718096;
+  font-size: 12px;
+  font-style: normal;
+  margin-top: 2px;
+}
+
 /* ── Loading ── */
 .wdp-loading {
   display: flex;

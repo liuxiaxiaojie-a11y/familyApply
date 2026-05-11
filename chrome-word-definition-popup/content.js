@@ -117,7 +117,8 @@
       if (m.example) {
         const ex = el('div', 'wdp-example');
         ex.append(el('span', 'wdp-ex-label', '例文 '));
-        ex.append(document.createTextNode(m.example));
+        ex.append(el('span', 'wdp-example-en', m.example));
+        if (m.exampleJa) ex.append(el('span', 'wdp-example-ja', m.exampleJa));
         block.append(ex);
       }
       popup.append(block);
