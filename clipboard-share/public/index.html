@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LANクリップボード共有</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f7;
+    --card-bg: #ffffff;
+    --text: #1a1a1a;
+    --sub-text: #666666;
+    --border: #dddddd;
+    --accent: #2563eb;
+    --accent-active: #1d4ed8;
+    --copy-bg: #eef2ff;
+    --copy-text: #2563eb;
+    --success: #16a34a;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212;
+      --card-bg: #1e1e1e;
+      --text: #f0f0f0;
+      --sub-text: #aaaaaa;
+      --border: #333333;
+      --accent: #3b82f6;
+      --accent-active: #2563eb;
+      --copy-bg: #23304a;
+      --copy-text: #93c5fd;
+      --success: #4ade80;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px;
+    padding-bottom: 48px;
+  }
+
+  h1 {
+    font-size: 1.3rem;
+    margin: 0 0 12px;
+    text-align: center;
+  }
+
+  .status {
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--sub-text);
+    margin-bottom: 16px;
+  }
+
+  .status.connected::before {
+    content: "● ";
+    color: var(--success);
+  }
+
+  .status.disconnected::before {
+    content: "● ";
+    color: #dc2626;
+  }
+
+  .composer {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 24px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 100px;
+    resize: vertical;
+    font-size: 1rem;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+  }
+
+  textarea:focus {
+    outline: 2px solid var(--accent);
+  }
+
+  .send-btn {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    padding: 16px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .send-btn:active {
+    background: var(--accent-active);
+  }
+
+  .send-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  h2 {
+    font-size: 1rem;
+    color: var(--sub-text);
+    margin: 0 0 10px;
+  }
+
+  .history {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .history-item {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+
+  .history-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 1rem;
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+
+  .history-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .history-time {
+    font-size: 0.8rem;
+    color: var(--sub-text);
+  }
+
+  .copy-btn {
+    padding: 10px 18px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    background: var(--copy-bg);
+    color: var(--copy-text);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    white-space: nowrap;
+  }
+
+  .copy-btn.copied {
+    background: var(--success);
+    color: #fff;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--sub-text);
+    padding: 24px 0;
+  }
+</style>
+</head>
+<body>
+  <h1>📋 LANクリップボード共有</h1>
+  <div class="status disconnected" id="status">接続中...</div>
+
+  <div class="composer">
+    <textarea id="textInput" placeholder="ここにテキストを入力または貼り付け..."></textarea>
+    <button class="send-btn" id="sendBtn">送信</button>
+  </div>
+
+  <h2>履歴（最新10件）</h2>
+  <div class="history" id="history">
+    <div class="empty">まだ履歴がありません</div>
+  </div>
+
+<script>
+  const statusEl = document.getElementById('status');
+  const textInput = document.getElementById('textInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const historyEl = document.getElementById('history');
+
+  let socket;
+
+  function connect() {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = `${protocol}//${window.location.hostname}:${window.location.port || 3000}`;
+    socket = new WebSocket(url);
+
+    socket.addEventListener('open', () => {
+      statusEl.textContent = '接続済み';
+      statusEl.className = 'status connected';
+    });
+
+    socket.addEventListener('close', () => {
+      statusEl.textContent = '切断されました。再接続中...';
+      statusEl.className = 'status disconnected';
+      setTimeout(connect, 2000);
+    });
+
+    socket.addEventListener('error', () => {
+      socket.close();
+    });
+
+    socket.addEventListener('message', (event) => {
+      const message = JSON.parse(event.data);
+      if (message.type === 'history') {
+        renderHistory(message.items);
+      } else if (message.type === 'new') {
+        prependItem(message.item);
+      }
+    });
+  }
+
+  function formatTime(isoString) {
+    const d = new Date(isoString);
+    return d.toLocaleString('ja-JP', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+  }
+
+  function createItemElement(item) {
+    const div = document.createElement('div');
+    div.className = 'history-item';
+    div.dataset.id = item.id;
+
+    const textDiv = document.createElement('div');
+    textDiv.className = 'history-text';
+    textDiv.textContent = item.text;
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'history-meta';
+
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'history-time';
+    timeSpan.textContent = formatTime(item.createdAt);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'copy-btn';
+    copyBtn.textContent = 'コピー';
+    copyBtn.addEventListener('click', () => copyText(item.text, copyBtn));
+
+    metaDiv.appendChild(timeSpan);
+    metaDiv.appendChild(copyBtn);
+    div.appendChild(textDiv);
+    div.appendChild(metaDiv);
+    return div;
+  }
+
+  function renderHistory(items) {
+    historyEl.innerHTML = '';
+    if (!items || items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'まだ履歴がありません';
+      historyEl.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      historyEl.appendChild(createItemElement(item));
+    }
+  }
+
+  function prependItem(item) {
+    const empty = historyEl.querySelector('.empty');
+    if (empty) empty.remove();
+
+    historyEl.insertBefore(createItemElement(item), historyEl.firstChild);
+
+    while (historyEl.children.length > 10) {
+      historyEl.removeChild(historyEl.lastChild);
+    }
+  }
+
+  async function copyText(text, btn) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    const original = btn.textContent;
+    btn.textContent = 'コピー済み';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = original;
+      btn.classList.remove('copied');
+    }, 1500);
+  }
+
+  function send() {
+    const text = textInput.value.trim();
+    if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ text }));
+    textInput.value = '';
+  }
+
+  sendBtn.addEventListener('click', send);
+  textInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+    }
+  });
+
+  connect();
+</script>
+</body>
+</html>
